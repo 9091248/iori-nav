@@ -1,5 +1,5 @@
 // functions/index.js
-import { isAdminAuthenticated, getHomeCacheKey, clearHomeCacheDirtyIfValue, markHomeCacheDirty, getHomeCacheDirtyValue, getGraphCacheGeneration, writeHomeCacheIfUnchanged } from './_middleware';
+import { isAdminAuthenticated, canViewPrivate, getHomeCacheKey, clearHomeCacheDirtyIfValue, markHomeCacheDirty, getHomeCacheDirtyValue, getGraphCacheGeneration, writeHomeCacheIfUnchanged } from './_middleware';
 import { FONT_MAP } from './constants';
 import { escapeHTML, sanitizeUrl, normalizeSortOrder, getStyleStr, sanitizeStyleColor } from './lib/utils';
 import { getSettingsKeys, parseSettings } from './lib/settings-parser';
@@ -46,12 +46,12 @@ export async function onRequest(context) {
   const { request, env } = context;
 
   const isAuthenticated = await isAdminAuthenticated(request, env);
-  const includePrivate = isAuthenticated ? 1 : 0;
+  const includePrivate = (await canViewPrivate(request, env)) ? 1 : 0;
 
   // === 1. 缓存检查 ===
   const url = new URL(request.url);
   const isHomePage = url.pathname === '/' && !url.search;
-  const cacheScope = isAuthenticated ? 'private' : 'public';
+  const cacheScope = includePrivate ? 'private' : 'public';
   const cookies = request.headers.get('Cookie') || '';
   // 旧版本用这两个 cookie 让前端触发一次缓存刷新，现在没有任何写入路径了；
   // 保留读取分支只为清掉老浏览器里残留的值，可以随下次大版本一起移除。
@@ -99,7 +99,7 @@ export async function onRequest(context) {
       const response = new Response(cachedHtml, {
         headers: {
           'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': isAuthenticated ? 'private, no-store, max-age=0' : 'public, max-age=0, must-revalidate',
+          'Cache-Control': includePrivate ? 'private, no-store, max-age=0' : 'public, max-age=0, must-revalidate',
           'X-Cache': 'HIT',
         }
       });
@@ -389,7 +389,44 @@ export async function onRequest(context) {
       <div class="hidden min-[550px]:block">${horizontalHeaderContent}</div>`;
   }
 
-  const topRightActionsHtml = `<div class="fixed top-4 right-4 z-50 flex items-center gap-3">${themeIconHtml}${adminIconHtml}</div>`;
+    const privacyButtonHtml = isAuthenticated ? '' : (includePrivate
+    ? `<button id="privacyLockBtn" class="top-action-icon" title="锁定隐私分类"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg></button>`
+    : `<button id="privacyUnlockBtn" class="top-action-icon" title="解锁隐私分类"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></button>`);
+  const privacyModalHtml = isAuthenticated ? '' : `
+    <div id="privacyModal" class="hidden fixed inset-0 flex items-center justify-center" style="z-index:60;background:rgba(0,0,0,0.5)">
+      <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-xl" style="width:90%;max-width:20rem">
+        <h3 class="text-lg font-bold mb-3">隐私分类</h3>
+        <input id="privacyPasswordInput" type="password" placeholder="请输入隐私密码" class="w-full border rounded-lg px-3 py-2 mb-2 dark:bg-gray-700 dark:border-gray-600" autocomplete="off">
+        <p id="privacyError" class="hidden text-sm text-red-500 mb-2"></p>
+        <div class="flex gap-2 justify-end">
+          <button id="privacyCancelBtn" class="px-3 py-2 rounded-lg bg-gray-100 dark:bg-gray-700">取消</button>
+          <button id="privacySubmitBtn" class="px-3 py-2 rounded-lg text-white" style="background-color:#6d28d9">解锁</button>
+        </div>
+      </div>
+    </div>
+    <script>
+    (function () {
+      var modal = document.getElementById('privacyModal');
+      if (!modal) return;
+      var input = document.getElementById('privacyPasswordInput');
+      var err = document.getElementById('privacyError');
+      function showErr(message) { err.textContent = message; err.classList.remove('hidden'); }
+      var unlockBtn = document.getElementById('privacyUnlockBtn');
+      if (unlockBtn) unlockBtn.addEventListener('click', function () { modal.classList.remove('hidden'); input.focus(); });
+      var lockBtn = document.getElementById('privacyLockBtn');
+      if (lockBtn) lockBtn.addEventListener('click', function () { fetch('/api/privacy/lock', { method: 'POST' }).then(function () { location.reload(); }); });
+      document.getElementById('privacyCancelBtn').addEventListener('click', function () { modal.classList.add('hidden'); err.classList.add('hidden'); input.value = ''; });
+      function submit() {
+        fetch('/api/privacy/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: input.value }) })
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+          .then(function (res) { if (res.ok) { location.reload(); } else { showErr(res.j.message || '密码错误'); } })
+          .catch(function () { showErr('网络错误，请重试'); });
+      }
+      document.getElementById('privacySubmitBtn').addEventListener('click', submit);
+      input.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
+    })();
+    </script>`;
+  const topRightActionsHtml = `<div class="fixed top-4 right-4 z-50 flex items-center gap-3">${themeIconHtml}${privacyButtonHtml}${adminIconHtml}</div>${privacyModalHtml}`;
   const leftTopActionHtml = `
     <div class="fixed top-4 left-4 z-50 ${mobileToggleVisibilityClass}">
       <button id="sidebarToggle" class="p-2 rounded-lg bg-white dark:bg-gray-800 shadow-md hover:bg-gray-100 dark:hover:bg-gray-700">
@@ -596,7 +633,7 @@ export async function onRequest(context) {
   const response = new Response(html, {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': isAuthenticated ? 'private, no-store, max-age=0' : 'public, max-age=0, must-revalidate',
+      'Cache-Control': includePrivate ? 'private, no-store, max-age=0' : 'public, max-age=0, must-revalidate',
     }
   });
 
