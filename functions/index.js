@@ -115,9 +115,7 @@ export async function onRequest(context) {
   }
 
   // === 2. 并行执行数据库查询 + 模板获取 ===
-  const categoryQuery = isAuthenticated
-    ? 'SELECT id, catelog, sort_order, parent_id, is_private FROM category ORDER BY sort_order ASC, id ASC'
-    : 'SELECT id, catelog, sort_order, parent_id FROM category WHERE is_private = 0 ORDER BY sort_order ASC, id ASC';
+  const categoryQuery = 'SELECT id, catelog, sort_order, parent_id, is_private FROM category ORDER BY sort_order ASC, id ASC';
 
   const settingsKeys = getSettingsKeys();
   const settingsPlaceholders = settingsKeys.map(() => '?').join(',');
@@ -239,8 +237,8 @@ export async function onRequest(context) {
     <div class="menu-item-wrapper relative inline-block text-left">
       <a href="?catalog=all" class="nav-btn ${allLinkClass} ${allLinkActiveMarker}">全部</a>
     </div>`;
-  const horizontalCatalogMarkup = horizontalAllLink + renderHorizontalMenu(rootCategories, currentCatalogName);
-  const catalogLinkMarkup = renderVerticalMenu(rootCategories, currentCatalogName, isCustomWallpaper);
+  const horizontalCatalogMarkup = horizontalAllLink + renderHorizontalMenu(rootCategories, currentCatalogName, !includePrivate);
+  const catalogLinkMarkup = renderVerticalMenu(rootCategories, currentCatalogName, isCustomWallpaper, !includePrivate);
 
   // === 10. 生成站点卡片 HTML ===
   let sitesGridMarkup = sites.length > 0
@@ -415,11 +413,21 @@ export async function onRequest(context) {
       if (unlockBtn) unlockBtn.addEventListener('click', function () { modal.classList.remove('hidden'); input.focus(); });
       var lockBtn = document.getElementById('privacyLockBtn');
       if (lockBtn) lockBtn.addEventListener('click', function () { fetch('/api/privacy/lock', { method: 'POST' }).then(function () { location.reload(); }); });
+      var pendingTarget = '';
+      document.addEventListener('click', function (e) {
+        var link = e.target.closest ? e.target.closest('a[data-private="1"]') : null;
+        if (!link) return;
+        e.preventDefault();
+        pendingTarget = link.getAttribute('href') || '';
+        err.classList.add('hidden');
+        modal.classList.remove('hidden');
+        input.focus();
+      });
       document.getElementById('privacyCancelBtn').addEventListener('click', function () { modal.classList.add('hidden'); err.classList.add('hidden'); input.value = ''; });
       function submit() {
         fetch('/api/privacy/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: input.value }) })
           .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
-          .then(function (res) { if (res.ok) { location.reload(); } else { showErr(res.j.message || '密码错误'); } })
+          .then(function (res) { if (res.ok) { if (pendingTarget) { location.href = pendingTarget; } else { location.reload(); } } else { showErr(res.j.message || '密码错误'); } })
           .catch(function () { showErr('网络错误，请重试'); });
       }
       document.getElementById('privacySubmitBtn').addEventListener('click', submit);
