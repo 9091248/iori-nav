@@ -3,7 +3,7 @@ import { timingSafeEqual, buildPrivacyCookie, errorResponse, jsonResponse, MAX_T
 
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_SECONDS = 600;
-const SESSION_TTL = 604800;
+const SESSION_TTL = 86400;
 
 async function getFailCount(env, ip) {
   const value = await env.NAV_AUTH.get(`privacy_fail_${ip}`);
