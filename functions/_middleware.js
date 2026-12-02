@@ -79,6 +79,34 @@ export async function isAdminAuthenticated(request, env) {
   return Boolean(session);
 }
 
+export async function isPrivacyUnlocked(request, env) {
+  const cookie = request.headers.get('Cookie');
+  if (!cookie) return false;
+
+  const match = cookie.match(/privacy_session=([^;]+)/);
+  if (!match) return false;
+
+  const session = await env.NAV_AUTH.get(`privacy_${match[1]}`);
+  return Boolean(session);
+}
+
+export async function canViewPrivate(request, env) {
+  if (await isAdminAuthenticated(request, env)) return true;
+  return isPrivacyUnlocked(request, env);
+}
+
+export function buildPrivacyCookie(token, options = {}) {
+  const maxAge = options.maxAge !== undefined ? options.maxAge : 604800;
+  return `privacy_session=${token}; Max-Age=${maxAge}; Path=/; HttpOnly; Secure; SameSite=Lax`;
+}
+
+export function getPrivacyToken(request) {
+  const cookie = request.headers.get('Cookie');
+  if (!cookie) return null;
+  const match = cookie.match(/privacy_session=([^;]+)/);
+  return match ? match[1] : null;
+}
+
 export function errorResponse(message, status) {
   return new Response(JSON.stringify({ code: status, message }), {
     status,
@@ -480,7 +508,7 @@ export async function onRequest(context) {
 
     // CSRF 校验：仅对状态变更方法 + /api/* 路径生效
     if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(method) && url.pathname.startsWith('/api/')) {
-      if (url.pathname === '/api/config/submit') {
+      if (url.pathname === '/api/config/submit' || url.pathname === '/api/privacy/unlock' || url.pathname === '/api/privacy/lock') {
         // 公开提交接口：使用 Origin 校验
         if (!validateOrigin(request)) {
           return respond(errorResponse('Forbidden: invalid origin', 403));
