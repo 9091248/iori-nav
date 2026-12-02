@@ -1,5 +1,5 @@
 // functions/api/categories/index.js
-import { isAdminAuthenticated, isSubmissionEnabled, errorResponse, jsonResponse } from '../../_middleware';
+import { isAdminAuthenticated, canViewPrivate, isSubmissionEnabled, errorResponse, jsonResponse } from '../../_middleware';
 import { parsePagination } from '../../lib/utils';
 
 export async function onRequestGet(context) {
@@ -8,12 +8,13 @@ export async function onRequestGet(context) {
   const isPublicScope = url.searchParams.get('scope') === 'public';
 
   const isAuthenticated = await isAdminAuthenticated(request, env);
+  const privacyAccess = isAuthenticated || (await canViewPrivate(request, env));
 
-  if ((!isAuthenticated || isPublicScope) && !isSubmissionEnabled(env)) {
+  if ((!privacyAccess || isPublicScope) && !isSubmissionEnabled(env)) {
     return errorResponse('Unauthorized', 401);
   }
 
-  const shouldShowPublicOnly = isPublicScope || !isAuthenticated;
+  const shouldShowPublicOnly = isPublicScope || !privacyAccess;
   const maxPageSize = shouldShowPublicOnly ? 1000 : 10000;
   const { page, pageSize, offset } = parsePagination(url.searchParams, { maxPageSize });
 
