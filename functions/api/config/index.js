@@ -1,5 +1,5 @@
 // functions/api/config/index.js
-import { isAdminAuthenticated, errorResponse, jsonResponse, normalizeSortOrder, markHomeCacheDirty } from '../../_middleware';
+import { isAdminAuthenticated, canViewPrivate, errorResponse, jsonResponse, normalizeSortOrder, markHomeCacheDirty } from '../../_middleware';
 import { escapeLikePattern, buildFaviconUrl, getUrlMatchCandidates, normalizeUrlForStorage, parsePagination } from '../../lib/utils';
 import { normalizeBookmarkDesc, normalizeBookmarkLogo, normalizeBookmarkName, normalizeBookmarkUrl } from '../../lib/validators';
 
@@ -20,7 +20,7 @@ export async function onRequestGet(context) {
   }
 
   const isAuthenticated = await isAdminAuthenticated(request, env);
-  const includePrivate = isAuthenticated ? 1 : 0;
+  const includePrivate = (await canViewPrivate(request, env)) ? 1 : 0;
   // 与 categories/index.js 一致：管理员可一次拉全量（后台「全部」与跨页拖拽排序依赖），匿名仍限 200
   const maxPageSize = isAuthenticated ? MAX_ADMIN_PAGE_SIZE : MAX_PUBLIC_PAGE_SIZE;
   const { page, pageSize, offset } = parsePagination(url.searchParams, { maxPageSize });
