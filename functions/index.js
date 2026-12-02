@@ -387,9 +387,6 @@ export async function onRequest(context) {
       <div class="hidden min-[550px]:block">${horizontalHeaderContent}</div>`;
   }
 
-    const privacyButtonHtml = isAuthenticated ? '' : (includePrivate
-    ? `<button id="privacyLockBtn" class="top-action-icon" title="锁定隐私分类"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg></button>`
-    : `<button id="privacyUnlockBtn" class="top-action-icon" title="解锁隐私分类"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></button>`);
   const privacyModalHtml = isAuthenticated ? '' : `
     <div id="privacyModal" class="hidden fixed inset-0 flex items-center justify-center" style="z-index:60;background:rgba(0,0,0,0.5)">
       <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-xl" style="width:90%;max-width:20rem">
@@ -434,7 +431,7 @@ export async function onRequest(context) {
       input.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
     })();
     </script>`;
-  const topRightActionsHtml = `<div class="fixed top-4 right-4 z-50 flex items-center gap-3">${themeIconHtml}${privacyButtonHtml}${adminIconHtml}</div>${privacyModalHtml}`;
+  const topRightActionsHtml = `<div class="fixed top-4 right-4 z-50 flex items-center gap-3">${themeIconHtml}${adminIconHtml}</div>${privacyModalHtml}`;
   const leftTopActionHtml = `
     <div class="fixed top-4 left-4 z-50 ${mobileToggleVisibilityClass}">
       <button id="sidebarToggle" class="p-2 rounded-lg bg-white dark:bg-gray-800 shadow-md hover:bg-gray-100 dark:hover:bg-gray-700">
